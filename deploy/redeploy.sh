@@ -21,6 +21,11 @@ echo "==> Building React frontend..."
 npm ci
 npm run build
 
+echo "==> Ensuring uploads directory permissions..."
+mkdir -p "$APP_DIR/backend/uploads"
+sudo chown -R "$(whoami):$(whoami)" "$APP_DIR/backend/uploads"
+sudo chmod -R o+rX "$APP_DIR/dist" "$APP_DIR/backend/uploads"
+
 echo "==> Restarting backend service and reloading Nginx..."
 sudo systemctl restart aspiring-media-backend
 sudo systemctl reload nginx

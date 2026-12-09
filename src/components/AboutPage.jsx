@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -73,6 +73,9 @@ const TEAM_GRID_COLS = {
 
 function TeamMemberCard({ member, index }) {
   const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [member.photo]);
   const showImage = Boolean(member.photo) && !imgFailed;
 
   return (

@@ -265,18 +265,35 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads"))).resolve()
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-MAX_UPLOAD_IMAGE_BYTES = int(os.getenv("MAX_UPLOAD_IMAGE_MB", "10")) * 1024 * 1024
+MAX_UPLOAD_IMAGE_BYTES = int(os.getenv("MAX_UPLOAD_IMAGE_MB", "25")) * 1024 * 1024
 MAX_UPLOAD_VIDEO_BYTES = int(os.getenv("MAX_UPLOAD_VIDEO_MB", "200")) * 1024 * 1024
 UPLOAD_TYPES = {
     "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
     "image/png": ".png",
     "image/webp": ".webp",
     "image/gif": ".gif",
+    "image/avif": ".avif",
     "video/mp4": ".mp4",
     "video/webm": ".webm",
     "video/quicktime": ".mov",
 }
 app.mount("/api/media", StaticFiles(directory=str(UPLOAD_DIR)), name="media")
+
+
+def _sniff_image_type(head: bytes):
+    """Fallback format detection from magic bytes when a browser omits Content-Type."""
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", ".jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", ".png"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp", ".webp"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif", ".gif"
+    if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in (b"avif", b"avis"):
+        return "image/avif", ".avif"
+    return None, None
 
 
 def slugify(text: str) -> str:
@@ -366,6 +383,8 @@ def health_check(db: Session = Depends(get_db)):
     return {
         "status": "ok",
         "database_engine": ACTIVE_DB_ENGINE,
+        "uploads_writable": os.access(UPLOAD_DIR, os.W_OK),
+        "max_upload_image_mb": MAX_UPLOAD_IMAGE_BYTES // (1024 * 1024),
         "counts": {
             "works": db.query(PortfolioWork).count(),
             "reviews": db.query(ClientReview).filter(ClientReview.approved == True).count(),
@@ -878,31 +897,68 @@ async def upload_media(
     """
     content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     ext = UPLOAD_TYPES.get(content_type)
-    if not ext:
+    allow_sniff = content_type in ("", "application/octet-stream")
+    if not ext and not allow_sniff:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported file type. Allowed: JPG, PNG, WEBP, GIF, MP4, WEBM, MOV.",
+            detail="Unsupported file type. Allowed: JPG, PNG, WEBP, GIF, AVIF, MP4, WEBM, MOV.",
         )
+
     limit = MAX_UPLOAD_VIDEO_BYTES if content_type.startswith("video/") else MAX_UPLOAD_IMAGE_BYTES
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:
         raise HTTPException(status_code=413, detail=f"File too large. Max {limit // (1024 * 1024)} MB.")
 
-    filename = f"{uuid.uuid4().hex}{ext}"
-    dest = UPLOAD_DIR / filename
-    size = 0
     try:
-        with open(dest, "wb") as fh:
-            async for chunk in request.stream():
-                size += len(chunk)
-                if size > limit:
-                    raise HTTPException(status_code=413, detail=f"File too large. Max {limit // (1024 * 1024)} MB.")
-                fh.write(chunk)
+        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Upload directory is not accessible on the server: {exc}",
+        )
+
+    dest: Optional[Path] = None
+    filename = ""
+    size = 0
+    fh = None
+    try:
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            if fh is None:
+                if not ext:
+                    sniffed_type, sniffed_ext = _sniff_image_type(chunk[:32])
+                    if not sniffed_ext:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="Unsupported file type. Please upload a JPG, PNG, WEBP, GIF, or AVIF image.",
+                        )
+                    content_type = sniffed_type
+                    ext = sniffed_ext
+                filename = f"{uuid.uuid4().hex}{ext}"
+                dest = UPLOAD_DIR / filename
+                try:
+                    fh = open(dest, "wb")
+                except PermissionError:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="Server upload folder is not writable. Fix ownership of backend/uploads on the server.",
+                    )
+            size += len(chunk)
+            if size > limit:
+                raise HTTPException(status_code=413, detail=f"File too large. Max {limit // (1024 * 1024)} MB.")
+            fh.write(chunk)
     except BaseException:
-        dest.unlink(missing_ok=True)
+        if fh is not None:
+            fh.close()
+        if dest is not None:
+            dest.unlink(missing_ok=True)
         raise
-    if size == 0:
-        dest.unlink(missing_ok=True)
+    if fh is not None:
+        fh.close()
+    if size == 0 or not filename:
+        if dest is not None:
+            dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="Empty file.")
     return {"filename": filename, "path": f"/media/{filename}", "content_type": content_type}
 
