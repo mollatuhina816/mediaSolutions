@@ -131,68 +131,17 @@ function Field({ label, full, children }) {
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|jfif)$/i;
 const HEIC_RE = /\.(heic|heif)$/i;
 
-async function optimizeTeamPhoto(file, maxEdge = 1200) {
+function validateTeamPhotoFile(file) {
   const mime = (file.type || "").toLowerCase();
   const name = file.name || "photo";
 
   if (mime === "image/heic" || mime === "image/heif" || HEIC_RE.test(name)) {
-    throw new Error("iPhone HEIC/HEIF photos are not supported directly. Please convert to JPG, PNG, or WEBP and upload again.");
+    throw new Error("iPhone HEIC/HEIF photos are not supported by browsers directly. Please convert to JPG, PNG, or WEBP and upload again.");
   }
-  if (mime && !mime.startsWith("image/") && !IMAGE_EXT_RE.test(name)) {
-    throw new Error("Please choose an image file (JPG, PNG, WEBP, or GIF).");
+  if ((mime && !mime.startsWith("image/") && !IMAGE_EXT_RE.test(name)) || (!mime && !IMAGE_EXT_RE.test(name))) {
+    throw new Error("Please choose an image file (JPG, PNG, WEBP, GIF, AVIF, or BMP).");
   }
-  if (!mime && !IMAGE_EXT_RE.test(name)) {
-    throw new Error("Please choose an image file (JPG, PNG, WEBP, or GIF).");
-  }
-  if (mime === "image/gif") {
-    return file;
-  }
-
-  // Decode and scale oversized studio/phone photos so uploads are fast, sharp, and never hit size limits
-  const imgUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Could not read this image. Please export it as JPG, PNG, or WEBP."));
-      el.src = imgUrl;
-    });
-    const srcW = img.naturalWidth || img.width;
-    const srcH = img.naturalHeight || img.height;
-    if (!srcW || !srcH) return file;
-
-    const needsResize = Math.max(srcW, srcH) > maxEdge;
-    const supportedDirect = ["image/jpeg", "image/png", "image/webp"].includes(mime);
-    // Keep already-compact, properly sized JPG/PNG/WEBP files untouched
-    if (!needsResize && supportedDirect && file.size <= 1.5 * 1024 * 1024) {
-      return file;
-    }
-
-    const scale = needsResize ? maxEdge / Math.max(srcW, srcH) : 1;
-    const outW = Math.max(1, Math.round(srcW * scale));
-    const outH = Math.max(1, Math.round(srcH * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, outW, outH);
-
-    // Prefer WebP for crisp quality & small size, fall back to JPEG if WebP encoding is unavailable
-    const outMime = mime === "image/png" && file.size <= 3 * 1024 * 1024 ? "image/png" : "image/webp";
-    let blob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, 0.88));
-    let finalMime = outMime;
-    if (!blob || (outMime === "image/webp" && blob.type !== "image/webp")) {
-      finalMime = "image/jpeg";
-      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-    }
-    if (!blob) return file;
-
-    const ext = finalMime === "image/webp" ? ".webp" : finalMime === "image/png" ? ".png" : ".jpg";
-    const baseName = name.replace(/\.[^.]+$/, "");
-    return new File([blob], `${baseName}${ext}`, { type: finalMime });
-  } finally {
-    URL.revokeObjectURL(imgUrl);
-  }
+  return file;
 }
 
 function MediaUploadField({ label, hint, kind, value, uploading, disabled, onFile, onClear }) {
@@ -201,12 +150,12 @@ function MediaUploadField({ label, hint, kind, value, uploading, disabled, onFil
       {label}
       <input
         type="file"
-        accept={kind === "video" ? "video/mp4,video/webm,video/quicktime" : "image/jpeg,image/png,image/webp,image/gif,image/avif,.jpg,.jpeg,.png,.webp,.gif,.avif"}
+        accept={kind === "video" ? "video/mp4,video/webm,video/quicktime" : "image/*"}
         onChange={onFile}
         disabled={disabled || uploading}
       />
       {hint && <span className="muted" style={{ fontWeight: 400 }}>{hint}</span>}
-      {uploading && <span className="muted">Optimizing &amp; uploading…</span>}
+      {uploading && <span className="muted">Uploading…</span>}
       {!uploading && value && (
         <span className="muted" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {kind === "video" ? (
@@ -800,19 +749,16 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    setUploadingField("team_photo");
-    let prepared;
     try {
-      prepared = await optimizeTeamPhoto(file);
+      validateTeamPhotoFile(file);
     } catch (err) {
-      setUploadingField(null);
-      notify(err.message || "Could not process this image.", true);
+      notify(err.message || "Please choose a valid image file.", true);
       return;
     }
-    const kb = Math.round(prepared.size / 1024);
+    setUploadingField("team_photo");
     const url = await run(
-      () => adminApi.uploadFile(token, prepared),
-      `${file.name} uploaded (${kb} KB) — click "${editingTeamId ? "Save changes" : "Add team member"}" to publish it.`
+      () => adminApi.uploadFile(token, file),
+      `${file.name} uploaded — click "${editingTeamId ? "Save changes" : "Add team member"}" to publish it.`
     );
     setUploadingField(null);
     if (url) setTeamForm((f) => ({ ...f, photo: url }));
@@ -1461,8 +1407,7 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
               <Field label="Sort Order"><input type="number" min={1} {...tf("sort_order")} /></Field>
               <Field label="LinkedIn URL (optional)"><input type="text" placeholder="https://linkedin.com/in/..." {...tf("linkedin_url")} /></Field>
               <MediaUploadField
-                label="Upload Member Photo (JPG / PNG / WEBP)"
-                hint="Recommended: 800×840 px portrait (4:4.2 or 1:1 square, min 600×630 px). Larger photos are auto-optimized."
+                label="Upload Member Photo (any resolution)"
                 kind="image"
                 value={teamForm.photo}
                 uploading={uploadingField === "team_photo"}

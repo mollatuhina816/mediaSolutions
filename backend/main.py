@@ -265,7 +265,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads"))).resolve()
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-MAX_UPLOAD_IMAGE_BYTES = int(os.getenv("MAX_UPLOAD_IMAGE_MB", "25")) * 1024 * 1024
+MAX_UPLOAD_IMAGE_BYTES = int(os.getenv("MAX_UPLOAD_IMAGE_MB", "100")) * 1024 * 1024
 MAX_UPLOAD_VIDEO_BYTES = int(os.getenv("MAX_UPLOAD_VIDEO_MB", "200")) * 1024 * 1024
 UPLOAD_TYPES = {
     "image/jpeg": ".jpg",
@@ -274,6 +274,7 @@ UPLOAD_TYPES = {
     "image/webp": ".webp",
     "image/gif": ".gif",
     "image/avif": ".avif",
+    "image/bmp": ".bmp",
     "video/mp4": ".mp4",
     "video/webm": ".webm",
     "video/quicktime": ".mov",
@@ -293,6 +294,8 @@ def _sniff_image_type(head: bytes):
         return "image/gif", ".gif"
     if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in (b"avif", b"avis"):
         return "image/avif", ".avif"
+    if head.startswith(b"BM"):
+        return "image/bmp", ".bmp"
     return None, None
 
 
