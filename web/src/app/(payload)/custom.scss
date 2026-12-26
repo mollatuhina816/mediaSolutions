@@ -1,0 +1,121 @@
+.brand-logo {
+  width: auto;
+  height: 150px;
+  max-width: 100%;
+}
+
+// The logo's dark violet is hard to see on the dark theme, so it gets a light backing there.
+html[data-theme='dark'] {
+  .brand-logo,
+  .brand-icon {
+    background: #fff;
+    border-radius: 8px;
+  }
+
+  .brand-logo {
+    padding: 16px;
+  }
+}
+
+.two-step-code {
+  margin-bottom: 24px;
+}
+
+.two-step-open {
+  margin-bottom: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--theme-elevation-600);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.two-step-reset {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 24px 0;
+}
+
+.two-step-setup {
+  margin: 8px 0 32px;
+  padding: 20px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 6px;
+}
+
+.review-link {
+  margin-bottom: 24px;
+
+  p {
+    margin: 8px 0;
+  }
+
+  input {
+    width: 100%;
+  }
+}
+
+.project-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+// Below the buttons, whatever their number.
+.project-tools-result {
+  order: 1;
+  flex-basis: 100%;
+
+  p,
+  ul {
+    margin: 8px 0;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+}
+
+.project-tools-error {
+  color: var(--theme-error-500);
+}
+
+.review-link-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  a {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button {
+    border: 1px solid var(--theme-elevation-250);
+    border-radius: 4px;
+    padding: 2px 8px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.review-link-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

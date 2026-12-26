@@ -1,0 +1,11 @@
+{
+  "name": "aspiring-media-site",
+  "deploy": {
+    "install": "npm ci",
+    // Migrations run first. If one fails, the release stops and the live site stays as it is.
+    "build": "npm run release",
+    "output_directory": ".amplify"
+  },
+  // On the Pro plan, add "database": { "backupRetentionDays": 7 }. The free plan may reject it.
+  "backend": {}
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Aspiring Media Solutions (Next.js + Payload CMS)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=__APP_USER__
+WorkingDirectory=__WEB_DIR__
+EnvironmentFile=__WEB_DIR__/.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=NODE_OPTIONS=--no-deprecation
+ExecStart=__WEB_DIR__/node_modules/.bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

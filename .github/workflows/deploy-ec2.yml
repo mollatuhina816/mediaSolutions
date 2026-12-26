@@ -1,0 +1,94 @@
+name: Deploy to AWS EC2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-ec2.yml'
+  workflow_dispatch:
+    inputs:
+      run_seed:
+        description: 'Force re-running npm run seed (auto runs only on an empty database)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - 'true'
+          - 'false'
+
+concurrency:
+  group: deploy-ec2-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_USER" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "Missing required GitHub Secrets: EC2_HOST, EC2_USER, and EC2_SSH_KEY must be set." >&2
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync web/ to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" \
+            "sudo mkdir -p /var/www/mediaSolutions/web && sudo chown -R \"\$(whoami):\$(whoami)\" /var/www/mediaSolutions/web"
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='node_modules/' \
+            --exclude='.next/' \
+            --exclude='media/' \
+            --exclude='.local-db/' \
+            --exclude='.local-db.log' \
+            --exclude='.amplify/' \
+            -e "ssh -i ~/.ssh/deploy_key" \
+            web/ "${EC2_USER}@${EC2_HOST}:/var/www/mediaSolutions/web/"
+
+      - name: Upload production .env (when PROD_ENV secret is provided)
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          PROD_ENV: ${{ secrets.PROD_ENV }}
+        run: |
+          if [ -n "$PROD_ENV" ]; then
+            printf '%s\n' "$PROD_ENV" \
+              | ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" \
+                  "cat > /var/www/mediaSolutions/web/.env && chmod 600 /var/www/mediaSolutions/web/.env"
+          else
+            echo "PROD_ENV secret not set; keeping existing /var/www/mediaSolutions/web/.env on EC2."
+          fi
+
+      - name: Run deployment on EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          RUN_SEED: ${{ inputs.run_seed || 'auto' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" \
+            "sed -i 's/\r$//' /var/www/mediaSolutions/web/deploy/* && chmod +x /var/www/mediaSolutions/web/deploy/deploy.sh && RUN_SEED='${RUN_SEED}' bash /var/www/mediaSolutions/web/deploy/deploy.sh"
