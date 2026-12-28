@@ -111,6 +111,16 @@ for col_name, col_type in [
             conn.execute(text(f"ALTER TABLE client_reviews ADD COLUMN {col_name} {col_type}"))
     except Exception:
         pass
+for col_name, col_default in [
+    ("photo_pos_x", 50),
+    ("photo_pos_y", 50),
+    ("photo_zoom", 100),
+]:
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(f"ALTER TABLE team_members ADD COLUMN {col_name} INTEGER DEFAULT {col_default}"))
+    except Exception:
+        pass
 
 with SessionLocal() as startup_db:
     seed_initial_data(startup_db)
@@ -618,6 +628,12 @@ def get_frontend_bootstrap(db: Session = Depends(get_db)):
                 "department": t.department,
                 "bio": t.bio,
                 "photo": t.photo,
+                "photoPosX": t.photo_pos_x if t.photo_pos_x is not None else 50,
+                "photoPosY": t.photo_pos_y if t.photo_pos_y is not None else 50,
+                "photoZoom": t.photo_zoom if t.photo_zoom is not None else 100,
+                "photo_pos_x": t.photo_pos_x if t.photo_pos_x is not None else 50,
+                "photo_pos_y": t.photo_pos_y if t.photo_pos_y is not None else 50,
+                "photo_zoom": t.photo_zoom if t.photo_zoom is not None else 100,
                 "experience": t.experience,
                 "linkedinUrl": t.linkedin_url,
                 "sortOrder": t.sort_order,
@@ -1446,6 +1462,9 @@ def create_team_member(
         bio=(payload.bio or "").strip(),
         photo=clean_optional_url(payload.photo)
         or "https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=600&auto=format&fit=crop",
+        photo_pos_x=50 if payload.photo_pos_x is None else max(0, min(100, int(payload.photo_pos_x))),
+        photo_pos_y=50 if payload.photo_pos_y is None else max(0, min(100, int(payload.photo_pos_y))),
+        photo_zoom=100 if payload.photo_zoom is None else max(100, min(250, int(payload.photo_zoom))),
         experience=(payload.experience or "").strip(),
         linkedin_url=clean_optional_url(payload.linkedin_url),
         sort_order=payload.sort_order or (db.query(TeamMember).count() + 1),
@@ -1472,6 +1491,10 @@ def update_team_member(
             value = clean_optional_url(value)
             if field == "photo" and not value:
                 continue
+        elif field in ("photo_pos_x", "photo_pos_y"):
+            value = 50 if value is None else max(0, min(100, int(value)))
+        elif field == "photo_zoom":
+            value = 100 if value is None else max(100, min(250, int(value)))
         setattr(member, field, value)
     db.commit()
     db.refresh(member)

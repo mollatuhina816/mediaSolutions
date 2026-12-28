@@ -445,12 +445,21 @@ export default function App() {
     ? FALLBACK_HOMEPAGE_WORKS
     : works;
 
+  const isHomePage =
+    !activeMediaSlug &&
+    !isAboutRoute &&
+    !isContactRoute &&
+    !isAllReviewsRoute &&
+    !isBlogRoute &&
+    !activeServiceObj;
+
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-indigo-100 selection:text-indigo-900 font-sans">
       {/* Clean Sticky Navigation Header with Services Dropdown & Dedicated Pages */}
       <Navbar
         services={services}
         activeServiceSlug={activeServiceObj?.slug || ""}
+        isHomePage={isHomePage}
         isAboutPage={isAboutRoute}
         isContactPage={isContactRoute}
         isBlogPage={isBlogRoute}

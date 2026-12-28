@@ -228,6 +228,9 @@ class TeamMemberBase(BaseModel):
     department: Optional[str] = "Leadership"
     bio: Optional[str] = ""
     photo: Optional[str] = "https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=600&auto=format&fit=crop"
+    photo_pos_x: Optional[int] = Field(default=50, ge=0, le=100)
+    photo_pos_y: Optional[int] = Field(default=50, ge=0, le=100)
+    photo_zoom: Optional[int] = Field(default=100, ge=100, le=250)
     experience: Optional[str] = ""
     linkedin_url: Optional[str] = None
     sort_order: Optional[int] = 1

@@ -77,6 +77,9 @@ function TeamMemberCard({ member, index }) {
     setImgFailed(false);
   }, [member.photo]);
   const showImage = Boolean(member.photo) && !imgFailed;
+  const posX = Math.max(0, Math.min(100, Number(member.photo_pos_x ?? member.photoPosX ?? 50)));
+  const posY = Math.max(0, Math.min(100, Number(member.photo_pos_y ?? member.photoPosY ?? 50)));
+  const zoom = Math.max(100, Math.min(250, Number(member.photo_zoom ?? member.photoZoom ?? 100)));
 
   return (
     <motion.article
@@ -89,13 +92,20 @@ function TeamMemberCard({ member, index }) {
       {/* Portrait Container */}
       <div className="relative aspect-[4/4.2] bg-gradient-to-br from-indigo-50 via-slate-100 to-violet-50 overflow-hidden">
         {showImage ? (
-          <img
-            src={member.photo}
-            alt={`${member.name} — ${member.role}`}
-            loading="lazy"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-500"
-          />
+          <div className="w-full h-full group-hover:scale-[1.04] transition-transform duration-500">
+            <img
+              src={member.photo}
+              alt={`${member.name} — ${member.role}`}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              style={{
+                objectPosition: `${posX}% ${posY}%`,
+                transform: zoom !== 100 ? `scale(${zoom / 100})` : undefined,
+                transformOrigin: `${posX}% ${posY}%`,
+              }}
+              className="w-full h-full object-cover"
+            />
+          </div>
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-indigo-600">
             <div className="w-20 h-20 rounded-full bg-white border border-indigo-200 shadow-xs flex items-center justify-center text-2xl font-extrabold">

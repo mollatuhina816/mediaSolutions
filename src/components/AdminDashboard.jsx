@@ -57,6 +57,7 @@ const EMPTY_CASE = {
 };
 const EMPTY_TEAM_MEMBER = {
   name: "", role: "", department: "Core Team", bio: "", photo: "",
+  photo_pos_x: 50, photo_pos_y: 50, photo_zoom: 100,
   experience: "", linkedin_url: "", sort_order: 1, active: true,
 };
 const EMPTY_INVITE = { client_name: "", company: "", service: "", category: REVIEW_CATEGORIES[0] };
@@ -168,6 +169,197 @@ function MediaUploadField({ label, hint, kind, value, uploading, disabled, onFil
         </span>
       )}
     </label>
+  );
+}
+
+function TeamPhotoFrameEditor({ photo, name, department, experience, posX, posY, zoom, disabled, onChange }) {
+  const [dragging, setDragging] = useState(false);
+  const [dragOrigin, setDragOrigin] = useState(null);
+
+  if (!photo) return null;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+  const x = clamp(posX ?? 50, 0, 100);
+  const y = clamp(posY ?? 50, 0, 100);
+  const z = clamp(zoom ?? 100, 100, 250);
+
+  const handlePointerDown = (e) => {
+    if (disabled) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    setDragOrigin({ clientX: e.clientX, clientY: e.clientY, startX: x, startY: y });
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragging || !dragOrigin) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = ((e.clientX - dragOrigin.clientX) / Math.max(rect.width, 1)) * 100;
+    const dy = ((e.clientY - dragOrigin.clientY) / Math.max(rect.height, 1)) * 100;
+    onChange({
+      photo_pos_x: clamp(dragOrigin.startX - dx, 0, 100),
+      photo_pos_y: clamp(dragOrigin.startY - dy, 0, 100),
+    });
+  };
+
+  const handlePointerUp = () => {
+    setDragging(false);
+    setDragOrigin(null);
+  };
+
+  return (
+    <div
+      className="full"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 16,
+        alignItems: "flex-start",
+        padding: 12,
+        border: "1px solid #d4d8e2",
+        borderRadius: 8,
+        background: "#f8fafc",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          title="Drag photo to adjust position inside the card frame"
+          style={{
+            position: "relative",
+            width: 220,
+            aspectRatio: "4 / 4.2",
+            borderRadius: 16,
+            overflow: "hidden",
+            border: "2px solid #cbd5e1",
+            background: "#e2e8f0",
+            cursor: dragging ? "grabbing" : "grab",
+            touchAction: "none",
+            userSelect: "none",
+          }}
+        >
+          <img
+            src={photo}
+            alt={name || "Preview"}
+            draggable={false}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition: `${x}% ${y}%`,
+              transform: z !== 100 ? `scale(${z / 100})` : undefined,
+              transformOrigin: `${x}% ${y}%`,
+              pointerEvents: "none",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: 10,
+              left: 10,
+              right: 10,
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 6,
+              pointerEvents: "none",
+            }}
+          >
+            {department && (
+              <span
+                style={{
+                  padding: "3px 8px",
+                  borderRadius: 999,
+                  background: "rgba(255,255,255,0.95)",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: "#1e293b",
+                  maxWidth: "55%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {department}
+              </span>
+            )}
+            {experience && (
+              <span
+                style={{
+                  padding: "3px 8px",
+                  borderRadius: 999,
+                  background: "#4f46e5",
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: "#fff",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {experience}
+              </span>
+            )}
+          </div>
+        </div>
+        <span className="muted">Live card frame — drag image or use sliders</span>
+      </div>
+
+      <div style={{ flex: "1 1 220px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <strong style={{ fontSize: 13 }}>Adjust Photo Inside Frame</strong>
+
+        <label style={{ fontWeight: 500 }}>
+          <span>Vertical Position (Up / Down): <strong>{y}%</strong></span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={y}
+            disabled={disabled}
+            onChange={(e) => onChange({ photo_pos_y: Number(e.target.value) })}
+          />
+        </label>
+
+        <label style={{ fontWeight: 500 }}>
+          <span>Horizontal Position (Left / Right): <strong>{x}%</strong></span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={x}
+            disabled={disabled}
+            onChange={(e) => onChange({ photo_pos_x: Number(e.target.value) })}
+          />
+        </label>
+
+        <label style={{ fontWeight: 500 }}>
+          <span>Zoom: <strong>{z}%</strong></span>
+          <input
+            type="range"
+            min={100}
+            max={220}
+            step={5}
+            value={z}
+            disabled={disabled}
+            onChange={(e) => onChange({ photo_zoom: Number(e.target.value) })}
+          />
+        </label>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <button type="button" disabled={disabled} onClick={() => onChange({ photo_pos_x: 50, photo_pos_y: 15, photo_zoom: 100 })}>
+            Top Focus
+          </button>
+          <button type="button" disabled={disabled} onClick={() => onChange({ photo_pos_x: 50, photo_pos_y: 50, photo_zoom: 100 })}>
+            Center
+          </button>
+          <button type="button" disabled={disabled} onClick={() => onChange({ photo_pos_x: 50, photo_pos_y: 80, photo_zoom: 120 })}>
+            Lower / Crop Ceiling
+          </button>
+          <button type="button" disabled={disabled} onClick={() => onChange({ photo_pos_x: 50, photo_pos_y: 50, photo_zoom: 100 })}>
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -738,6 +930,9 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
       department: m.department || "Core Team",
       bio: m.bio || "",
       photo: m.photo || "",
+      photo_pos_x: m.photo_pos_x ?? 50,
+      photo_pos_y: m.photo_pos_y ?? 50,
+      photo_zoom: m.photo_zoom ?? 100,
       experience: m.experience || "",
       linkedin_url: m.linkedin_url || "",
       sort_order: m.sort_order ?? 1,
@@ -761,7 +956,7 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
       `${file.name} uploaded — click "${editingTeamId ? "Save changes" : "Add team member"}" to publish it.`
     );
     setUploadingField(null);
-    if (url) setTeamForm((f) => ({ ...f, photo: url }));
+    if (url) setTeamForm((f) => ({ ...f, photo: url, photo_pos_x: 50, photo_pos_y: 50, photo_zoom: 100 }));
   };
 
   const saveTeam = async (e) => {
@@ -770,6 +965,9 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
     const normalizedLinkedin = rawLinkedin && !/^https?:\/\//i.test(rawLinkedin) ? `https://${rawLinkedin}` : rawLinkedin;
     const payload = {
       ...teamForm,
+      photo_pos_x: Math.max(0, Math.min(100, Number(teamForm.photo_pos_x ?? 50))),
+      photo_pos_y: Math.max(0, Math.min(100, Number(teamForm.photo_pos_y ?? 50))),
+      photo_zoom: Math.max(100, Math.min(250, Number(teamForm.photo_zoom ?? 100))),
       linkedin_url: normalizedLinkedin || null,
       sort_order: Number(teamForm.sort_order) || 1,
       active: Boolean(teamForm.active),
@@ -1416,6 +1614,17 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
                 onClear={() => setTeamForm((f) => ({ ...f, photo: "" }))}
               />
               <Field label="Or Photo URL"><input placeholder="https://... or /api/media/..." {...tf("photo")} /></Field>
+              <TeamPhotoFrameEditor
+                photo={teamForm.photo}
+                name={teamForm.name}
+                department={teamForm.department}
+                experience={teamForm.experience}
+                posX={teamForm.photo_pos_x}
+                posY={teamForm.photo_pos_y}
+                zoom={teamForm.photo_zoom}
+                disabled={busy}
+                onChange={(patch) => setTeamForm((f) => ({ ...f, ...patch }))}
+              />
               <Field label="Short Bio" full>
                 <textarea placeholder="What this team member helps clients with..." {...tf("bio")} />
               </Field>
@@ -1464,7 +1673,13 @@ export default function AdminDashboard({ onClose, initialTab = "works", onRefres
                         <img
                           src={m.photo}
                           alt={m.name}
-                          style={{ width: 44, height: 44, objectFit: "cover", objectPosition: "top", borderRadius: 6 }}
+                          style={{
+                            width: 44,
+                            height: 44,
+                            objectFit: "cover",
+                            objectPosition: `${m.photo_pos_x ?? 50}% ${m.photo_pos_y ?? 50}%`,
+                            borderRadius: 6,
+                          }}
                         />
                       ) : (
                         "—"
