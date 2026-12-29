@@ -8,10 +8,10 @@ User=__APP_USER__
 WorkingDirectory=__WEB_DIR__
 EnvironmentFile=__WEB_DIR__/.env
 Environment=NODE_ENV=production
-Environment=PORT=3000
+Environment=PORT=3100
 Environment=HOSTNAME=127.0.0.1
-Environment=NODE_OPTIONS=--no-deprecation
-ExecStart=__WEB_DIR__/node_modules/.bin/next start -H 127.0.0.1 -p 3000
+Environment=NODE_OPTIONS=--no-deprecation --max-old-space-size=384
+ExecStart=__WEB_DIR__/node_modules/.bin/next start -H 127.0.0.1 -p 3100
 Restart=always
 RestartSec=5
 
